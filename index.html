@@ -1,51 +1,512 @@
--- Public viewing permissions
-drop policy if exists "Public can view teams" on public.teams;
-drop policy if exists "Public can view matches" on public.matches;
-drop policy if exists "Public can view settings" on public.league_settings;
 
-create policy "Public can view teams"
-on public.teams for select using (true);
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Efootball League</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root {
+  --bg:#0b100e;
+  --panel:#141d18;
+  --green:#20c76a;
+  --muted:#91a197;
+  --border:#26372d;
+  --white:#f2f7f3;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--bg);color:var(--white);
+  font-family:Arial,sans-serif;
+}
+header{
+  padding:22px 6%;display:flex;justify-content:space-between;
+  align-items:center;border-bottom:1px solid var(--border);
+}
+.logo{font-weight:900;font-size:21px}
+.logo span{color:var(--green)}
+button{
+  border:0;border-radius:7px;padding:12px 16px;
+  background:var(--green);color:#06130b;
+  font-weight:bold;cursor:pointer;
+}
+button.secondary{background:#26372d;color:white}
+button.danger{background:#8c3030;color:white}
+nav{
+  display:flex;gap:8px;padding:15px 6%;
+  overflow-x:auto;border-bottom:1px solid var(--border);
+}
+nav button{white-space:nowrap}
+nav button.active{background:var(--green)}
+main{max-width:1100px;margin:auto;padding:25px 5%}
+.hero{
+  background:linear-gradient(120deg,#153a25,#101a14);
+  padding:30px;border-radius:14px;margin-bottom:25px;
+}
+.hero h1{margin:0 0 10px;font-size:30px}
+.green{color:var(--green)}
+.muted{color:var(--muted)}
+.stats{
+  display:grid;grid-template-columns:repeat(3,1fr);
+  gap:12px;margin:20px 0;
+}
+.stat,.panel{
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:11px;padding:17px;
+}
+.stat strong{font-size:25px;display:block;margin-top:8px}
+.panel{margin-bottom:18px}
+h2{font-size:19px}
+table{width:100%;border-collapse:collapse;min-width:560px}
+th,td{text-align:left;padding:13px 9px;border-bottom:1px solid var(--border)}
+th{color:var(--muted);font-size:12px}
+td{font-size:14px}
+.table-wrap{overflow-x:auto}
+input,select,textarea{
+  width:100%;padding:12px;margin:7px 0 14px;
+  background:#0c1510;color:white;
+  border:1px solid var(--border);border-radius:7px;
+}
+label{font-size:13px;color:var(--muted)}
+form{max-width:550px}
+.match{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:10px;padding:15px 5px;border-bottom:1px solid var(--border);
+}
+.hidden{display:none!important}
+.small{font-size:12px}
+.notice{padding:12px;background:#1b3023;border-radius:8px;margin:12px 0}
+footer{text-align:center;padding:25px;color:var(--muted);font-size:12px}
+@media(max-width:600px){
+  .hero h1{font-size:24px}
+  .stats{gap:7px}
+  .stat{padding:12px}
+  .stat strong{font-size:20px}
+  header{padding:17px 4%}
+  main{padding:20px 4%}
+}
+</style>
+</head>
+<body>
 
-create policy "Public can view matches"
-on public.matches for select using (true);
+<header>
+  <div class="logo">EFOOTBALL <span>LEAGUE</span></div>
+  <button class="secondary" onclick="showAdmin()">ADMIN</button>
+</header>
 
-create policy "Public can view settings"
-on public.league_settings for select using (true);
+<nav>
+  <button class="active" onclick="showPage('home',this)">Overview</button>
+  <button onclick="showPage('table',this)">Standings</button>
+  <button onclick="showPage('fixtures',this)">Fixtures</button>
+  <button onclick="showPage('results',this)">Results</button>
+</nav>
 
--- Admin editing permissions
-drop policy if exists "Admins manage teams" on public.teams;
-drop policy if exists "Admins manage matches" on public.matches;
-drop policy if exists "Admins manage settings" on public.league_settings;
+<main>
+<section id="home">
+  <div class="hero">
+    <div class="green small">COMPETITIVE FOOTBALL</div>
+    <h1>EFOOTBALL LEAGUE</h1>
+    <p class="muted">One league. One champion. Every match counts.</p>
+    <button onclick="showPage('table')">VIEW STANDINGS</button>
+  </div>
+  <div class="stats">
+    <div class="stat"><span class="muted small">TEAMS</span><strong id="teamCount">0</strong></div>
+    <div class="stat"><span class="muted small">MATCHES</span><strong id="matchCount">0</strong></div>
+    <div class="stat"><span class="muted small">PLAYED</span><strong id="playedCount">0</strong></div>
+  </div>
+  <div class="panel">
+    <h2>League information</h2>
+    <p id="leagueName" class="green">Efootball League</p>
+    <p id="rulesText" class="muted">Welcome to the league.</p>
+  </div>
+  <div class="panel">
+    <h2>Top of the table</h2>
+    <div id="topTeams" class="muted">Loading standings...</div>
+  </div>
+</section>
 
-create policy "Admins manage teams"
-on public.teams for all to authenticated
-using (exists (
-  select 1 from public.admin_users
-  where user_id = auth.uid()
-))
-with check (exists (
-  select 1 from public.admin_users
-  where user_id = auth.uid()
-));
+<section id="table" class="hidden">
+  <h2>League Standings</h2>
+  <p class="muted small">All teams · Updated automatically</p>
+  <div class="panel table-wrap">
+    <table>
+      <thead>
+        <tr><th>POS</th><th>TEAM</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>PTS</th></tr>
+      </thead>
+      <tbody id="standings"></tbody>
+    </table>
+  </div>
+</section>
 
-create policy "Admins manage matches"
-on public.matches for all to authenticated
-using (exists (
-  select 1 from public.admin_users
-  where user_id = auth.uid()
-))
-with check (exists (
-  select 1 from public.admin_users
-  where user_id = auth.uid()
-));
+<section id="fixtures" class="hidden">
+  <h2>Fixtures</h2>
+  <p class="muted small">Home and away matches</p>
+  <div class="panel" id="fixtureList">Loading fixtures...</div>
+</section>
 
-create policy "Admins manage settings"
-on public.league_settings for all to authenticated
-using (exists (
-  select 1 from public.admin_users
-  where user_id = auth.uid()
-))
-with check (exists (
-  select 1 from public.admin_users
-  where user_id = auth.uid()
-));
+<section id="results" class="hidden">
+  <h2>Match Results</h2>
+  <div class="panel" id="resultList">Loading results...</div>
+</section>
+
+<section id="admin" class="hidden">
+  <h2>Administrator</h2>
+  <div id="loginBox" class="panel">
+    <p class="muted">Sign in with your registered administrator account.</p>
+    <form onsubmit="login(event)">
+      <label>Email address</label>
+      <input type="email" id="email" required>
+      <label>Password</label>
+      <input type="password" id="password" required>
+      <button type="submit">SIGN IN</button>
+    </form>
+    <p id="loginMessage" class="small"></p>
+  </div>
+
+  <div id="adminPanel" class="hidden">
+    <div class="notice">Administrator access confirmed.</div>
+    <button class="secondary" onclick="logout()">LOG OUT</button>
+
+    <div class="panel">
+      <h2>Add Team</h2>
+      <form onsubmit="addTeam(event)">
+        <label>Team name</label>
+        <input id="newTeam" placeholder="Enter team name" required>
+        <button>ADD TEAM</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Generate Home and Away Fixtures</h2>
+      <p class="muted small">Creates two matches for every pair of teams. Only use this once per season.</p>
+      <button onclick="generateFixtures()">GENERATE FIXTURES</button>
+    </div>
+
+    <div class="panel">
+      <h2>Update Match Result</h2>
+      <form onsubmit="saveResult(event)">
+        <label>Select fixture</label>
+        <select id="matchSelect" required></select>
+        <label>Home score</label>
+        <input type="number" id="homeScore" min="0" required>
+        <label>Away score</label>
+        <input type="number" id="awayScore" min="0" required>
+        <button>SAVE RESULT</button>
+      </form>
+      <p id="resultMessage" class="small"></p>
+    </div>
+
+    <div class="panel">
+      <h2>League Settings</h2>
+      <form onsubmit="saveSettings(event)">
+        <label>League name</label>
+        <input id="settingName" required>
+        <label>Points for a win</label>
+        <input type="number" id="winPoints" min="0" required>
+        <label>Points for a draw</label>
+        <input type="number" id="drawPoints" min="0" required>
+        <label>Points for a loss</label>
+        <input type="number" id="lossPoints" min="0" required>
+        <label>League rules</label>
+        <textarea id="settingRules" rows="5"></textarea>
+        <button>SAVE SETTINGS</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Manage Teams</h2>
+      <div id="manageTeams"></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>EFOOTBALL LEAGUE · Powered by competition.</footer>
+
+<script>
+const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let teams = [];
+let matches = [];
+let settings = null;
+let isAdmin = false;
+
+function message(text) {
+  alert(text);
+}
+
+function showPage(page,button) {
+  ["home","table","fixtures","results","admin"].forEach(id =>
+    document.getElementById(id).classList.add("hidden")
+  );
+  document.getElementById(page).classList.remove("hidden");
+  document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));
+  if(button) button.classList.add("active");
+}
+
+function showAdmin() {
+  showPage("admin");
+}
+
+async function loadData() {
+  try {
+    const [t,m,s] = await Promise.all([
+      db.from("teams").select("*"),
+      db.from("matches").select("*").order("id"),
+      db.from("league_settings").select("*").eq("id",1).single()
+    ]);
+
+    if(t.error) throw t.error;
+    if(m.error) throw m.error;
+    if(s.error) throw s.error;
+
+    teams = t.data || [];
+    matches = m.data || [];
+    settings = s.data;
+
+    render();
+  } catch(error) {
+    console.error(error);
+    document.getElementById("topTeams").textContent =
+      "Unable to load league data. Check your database connection.";
+  }
+}
+
+function calculateStandings() {
+  return teams.map(team => {
+    let played=0,wins=0,draws=0,losses=0,gf=0,ga=0,pts=0;
+
+    matches.filter(m=>m.status==="played").forEach(m=>{
+      let home = m.home_team_id===team.id;
+      let away = m.away_team_id===team.id;
+      if(!home && !away) return;
+
+      let scored = Number(home ? m.home_score : m.away_score);
+      let conceded = Number(home ? m.away_score : m.home_score);
+      played++;
+      gf+=scored;
+      ga+=conceded;
+
+      if(scored>conceded) {
+        wins++;
+        pts+=Number(settings.points_win);
+      } else if(scored===conceded) {
+        draws++;
+        pts+=Number(settings.points_draw);
+      } else {
+        losses++;
+        pts+=Number(settings.points_loss);
+      }
+    });
+
+    return {...team,played,wins,draws,losses,gf,ga,gd:gf-ga,pts};
+  }).sort((a,b)=>
+    b.pts-a.pts || b.gd-a.gd || b.gf-a.gf || a.name.localeCompare(b.name)
+  );
+}
+
+function teamName(id) {
+  return teams.find(t=>t.id===id)?.name || "Unknown team";
+}
+
+function render() {
+  const table = calculateStandings();
+
+  document.getElementById("teamCount").textContent=teams.length;
+  document.getElementById("matchCount").textContent=matches.length;
+  document.getElementById("playedCount").textContent=
+    matches.filter(m=>m.status==="played").length;
+
+  document.getElementById("leagueName").textContent=settings.league_name;
+  document.getElementById("rulesText").textContent=settings.rules || "No additional rules.";
+
+  document.getElementById("standings").innerHTML=table.map((t,i)=>`
+    <tr>
+      <td class="green">${i+1}</td><td>${escapeHTML(t.name)}</td>
+      <td>${t.played}</td><td>${t.wins}</td><td>${t.draws}</td>
+      <td>${t.losses}</td><td>${t.gf}</td><td>${t.ga}</td>
+      <td>${t.gd}</td><td class="green"><b>${t.pts}</b></td>
+    </tr>
+  `).join("");
+
+  document.getElementById("topTeams").innerHTML=table.slice(0,5).map((t,i)=>
+    `<div class="match"><b>${i+1}. ${escapeHTML(t.name)}</b><b class="green">${t.pts} PTS</b></div>`
+  ).join("") || "No teams have been added yet.";
+
+  const upcoming=matches.filter(m=>m.status!=="played");
+  const played=matches.filter(m=>m.status==="played");
+
+  document.getElementById("fixtureList").innerHTML=upcoming.map(m=>
+    `<div class="match"><span>${escapeHTML(teamName(m.home_team_id))}</span><b class="green">VS</b><span>${escapeHTML(teamName(m.away_team_id))}</span></div>`
+  ).join("") || "No upcoming fixtures.";
+
+  document.getElementById("resultList").innerHTML=played.map(m=>
+    `<div class="match"><span>${escapeHTML(teamName(m.home_team_id))}</span><b class="green">${m.home_score} - ${m.away_score}</b><span>${escapeHTML(teamName(m.away_team_id))}</span></div>`
+  ).reverse().join("") || "No results yet.";
+
+  document.getElementById("matchSelect").innerHTML=upcoming.map(m=>
+    `<option value="${m.id}">${escapeHTML(teamName(m.home_team_id))} vs ${escapeHTML(teamName(m.away_team_id))}</option>`
+  ).join("") || `<option value="">No unplayed fixtures</option>`;
+
+  document.getElementById("manageTeams").innerHTML=teams.map(t=>
+    `<div class="match"><b>${escapeHTML(t.name)}</b><button class="danger" onclick="removeTeam(${t.id})">REMOVE</button></div>`
+  ).join("") || "No teams added yet.";
+
+  document.getElementById("settingName").value=settings.league_name;
+  document.getElementById("winPoints").value=settings.points_win;
+  document.getElementById("drawPoints").value=settings.points_draw;
+  document.getElementById("lossPoints").value=settings.points_loss;
+  document.getElementById("settingRules").value=settings.rules || "";
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g,c=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  })[c]);
+}
+
+async function login(event) {
+  event.preventDefault();
+  const {data,error}=await db.auth.signInWithPassword({
+    email:document.getElementById("email").value,
+    password:document.getElementById("password").value
+  });
+
+  if(error) {
+    document.getElementById("loginMessage").textContent=error.message;
+    return;
+  }
+  await checkAdmin(data.user);
+}
+
+async function checkAdmin(user) {
+  if(!user) return;
+  const {data,error}=await db.from("admin_users")
+    .select("user_id").eq("user_id",user.id).maybeSingle();
+
+  if(error || !data) {
+    await db.auth.signOut();
+    document.getElementById("loginMessage").textContent=
+      "This account is not authorized as an administrator.";
+    return;
+  }
+
+  isAdmin=true;
+  document.getElementById("loginBox").classList.add("hidden");
+  document.getElementById("adminPanel").classList.remove("hidden");
+  showPage("admin");
+}
+
+async function logout() {
+  await db.auth.signOut();
+  isAdmin=false;
+  document.getElementById("adminPanel").classList.add("hidden");
+  document.getElementById("loginBox").classList.remove("hidden");
+}
+
+async function addTeam(event) {
+  event.preventDefault();
+  if(!isAdmin) return;
+  const name=document.getElementById("newTeam").value.trim();
+  const {error}=await db.from("teams").insert({name});
+  if(error) return message(error.message);
+  event.target.reset();
+  await loadData();
+  message("Team added successfully.");
+}
+
+async function removeTeam(id) {
+  if(!isAdmin || !confirm("Remove this team and its fixtures?")) return;
+  const {error}=await db.from("teams").delete().eq("id",id);
+  if(error) return message(error.message);
+  await loadData();
+}
+
+async function generateFixtures() {
+  if(!isAdmin) return;
+  if(matches.length) {
+    return message("Fixtures already exist. Remove or reset the existing season before generating new ones.");
+  }
+  if(teams.length<2) return message("Add at least two teams first.");
+
+  if(!confirm("Generate home and away fixtures for every team?")) return;
+
+  const fixtures=[];
+  for(let i=0;i<teams.length;i++) {
+    for(let j=i+1;j<teams.length;j++) {
+      fixtures.push({
+        home_team_id:teams[i].id,
+        away_team_id:teams[j].id,
+        status:"scheduled"
+      });
+      fixtures.push({
+        home_team_id:teams[j].id,
+        away_team_id:teams[i].id,
+        status:"scheduled"
+      });
+    }
+  }
+
+  const {error}=await db.from("matches").insert(fixtures);
+  if(error) return message(error.message);
+  await loadData();
+  message("Home and away fixtures created!");
+}
+
+async function saveResult(event) {
+  event.preventDefault();
+  if(!isAdmin) return;
+  const id=document.getElementById("matchSelect").value;
+  if(!id) return message("No unplayed fixture selected.");
+
+  const {error}=await db.from("matches").update({
+    home_score:Number(document.getElementById("homeScore").value),
+    away_score:Number(document.getElementById("awayScore").value),
+    status:"played"
+  }).eq("id",id);
+
+  if(error) return message(error.message);
+  event.target.reset();
+  await loadData();
+  message("Result saved. Standings updated!");
+}
+
+async function saveSettings(event) {
+  event.preventDefault();
+  if(!isAdmin) return;
+
+  const {error}=await db.from("league_settings").update({
+    league_name:document.getElementById("settingName").value,
+    points_win:Number(document.getElementById("winPoints").value),
+    points_draw:Number(document.getElementById("drawPoints").value),
+    points_loss:Number(document.getElementById("lossPoints").value),
+    rules:document.getElementById("settingRules").value
+  }).eq("id",1);
+
+  if(error) return message(error.message);
+  await loadData();
+  message("League settings saved.");
+}
+
+async function start() {
+  await loadData();
+  const {data}=await db.auth.getSession();
+  if(data.session) await checkAdmin(data.session.user);
+}
+
+db.auth.onAuthStateChange((event,session)=>{
+  if(event==="SIGNED_OUT") {
+    isAdmin=false;
+    document.getElementById("adminPanel").classList.add("hidden");
+    document.getElementById("loginBox").classList.remove("hidden");
+  }
+});
+
+start();
+</script>
+</body>
+</html>
