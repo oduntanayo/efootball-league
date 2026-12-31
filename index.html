@@ -1,0 +1,51 @@
+-- Public viewing permissions
+drop policy if exists "Public can view teams" on public.teams;
+drop policy if exists "Public can view matches" on public.matches;
+drop policy if exists "Public can view settings" on public.league_settings;
+
+create policy "Public can view teams"
+on public.teams for select using (true);
+
+create policy "Public can view matches"
+on public.matches for select using (true);
+
+create policy "Public can view settings"
+on public.league_settings for select using (true);
+
+-- Admin editing permissions
+drop policy if exists "Admins manage teams" on public.teams;
+drop policy if exists "Admins manage matches" on public.matches;
+drop policy if exists "Admins manage settings" on public.league_settings;
+
+create policy "Admins manage teams"
+on public.teams for all to authenticated
+using (exists (
+  select 1 from public.admin_users
+  where user_id = auth.uid()
+))
+with check (exists (
+  select 1 from public.admin_users
+  where user_id = auth.uid()
+));
+
+create policy "Admins manage matches"
+on public.matches for all to authenticated
+using (exists (
+  select 1 from public.admin_users
+  where user_id = auth.uid()
+))
+with check (exists (
+  select 1 from public.admin_users
+  where user_id = auth.uid()
+));
+
+create policy "Admins manage settings"
+on public.league_settings for all to authenticated
+using (exists (
+  select 1 from public.admin_users
+  where user_id = auth.uid()
+))
+with check (exists (
+  select 1 from public.admin_users
+  where user_id = auth.uid()
+));
